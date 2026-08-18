@@ -1,0 +1,6 @@
+{
+  "name": "RYSA COMMUNITY LIBRARY SYSTEM",
+  "description": "A modern Library Management System (RLMS) for students, librarians, and administrators featuring QR/barcode scanning, catalog management, borrowing, inventory, fines, attendance, and reports.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
