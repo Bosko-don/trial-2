@@ -7,8 +7,7 @@ import { QuickIssueModal } from './components/QuickIssueModal';
 import { QuickReturnModal } from './components/QuickReturnModal';
 import { PWAGlobalBanner } from './components/pwa/PWAInstallManager';
 
-import { LoginScreen } from './components/auth/LoginScreen';
-import { CreateLibrarianScreen } from './components/auth/CreateLibrarianScreen';
+// Legacy librarian account screens removed (Firebase auth only)
 
 import { DashboardView } from './components/views/DashboardView';
 import { AttendanceView } from './components/views/AttendanceView';
@@ -95,90 +94,11 @@ const MainLayout: React.FC = () => {
   );
 };
 
+// The legacy librarian account-based gating has been removed.
+// The app now always renders the main layout; authentication may be provided
+// separately via Firebase (Google Sign-In) but the legacy create/login flows
+// have been deprecated and removed from the UI.
 const MainAppContent: React.FC = () => {
-  const {
-    authStatus,
-    staff,
-    currentLibrarian,
-    loginLibrarian,
-    refreshAuthStatus,
-    isRegisteringSecond,
-    setIsRegisteringSecond,
-    addAuditLog,
-  } = useLibrary();
-
-  if (authStatus === 'loading') {
-    return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 text-white">
-        <div className="w-10 h-10 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-xs font-extrabold tracking-widest uppercase text-blue-200">
-          Initializing RLMS Authentication Engine...
-        </p>
-      </div>
-    );
-  }
-
-  // First Launch: 0 Accounts -> Force Registration
-  if (authStatus === 'unregistered' || (authStatus === 'unauthenticated' && (!staff || staff.length === 0))) {
-    return (
-      <CreateLibrarianScreen
-        existingLibrarians={[]}
-        isInitialSetup={true}
-        onCreated={async (newLib) => {
-          addAuditLog(
-            'CREATE_LIBRARIAN_ACCOUNT',
-            `Primary librarian account registered: '${newLib.fullName}' (${newLib.email}, Staff No: ${newLib.staffNo}, Gender: ${newLib.gender}).`,
-            { id: newLib.id, name: newLib.fullName, role: 'Librarian' }
-          );
-          loginLibrarian(newLib, true);
-          await refreshAuthStatus();
-        }}
-      />
-    );
-  }
-
-  // Registering 2nd Account
-  if (isRegisteringSecond) {
-    return (
-      <CreateLibrarianScreen
-        existingLibrarians={staff}
-        isInitialSetup={false}
-        onCancel={() => setIsRegisteringSecond(false)}
-        onCreated={async (newLib) => {
-          addAuditLog(
-            'CREATE_LIBRARIAN_ACCOUNT',
-            `Secondary librarian account registered: '${newLib.fullName}' (${newLib.email}, Staff No: ${newLib.staffNo}, Gender: ${newLib.gender}).`,
-            { id: newLib.id, name: newLib.fullName, role: 'Librarian' }
-          );
-          setIsRegisteringSecond(false);
-          if (!currentLibrarian) {
-            loginLibrarian(newLib, true);
-          }
-          await refreshAuthStatus();
-        }}
-      />
-    );
-  }
-
-  // Unauthenticated: Login Screen
-  if (authStatus === 'unauthenticated') {
-    return (
-      <LoginScreen
-        existingLibrarians={staff}
-        onLoginSuccess={(lib, rememberMe) => {
-          loginLibrarian(lib, rememberMe);
-        }}
-        onRequestRegisterSecond={() => {
-          setIsRegisteringSecond(true);
-        }}
-        onRequestRegisterFirst={() => {
-          setIsRegisteringSecond(true);
-        }}
-      />
-    );
-  }
-
-  // Authenticated: Main App
   return <MainLayout />;
 };
 

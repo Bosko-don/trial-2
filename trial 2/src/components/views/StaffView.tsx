@@ -2,16 +2,13 @@ import React, { useState } from 'react';
 import { UserCheck, Plus, Shield, Mail, Phone, Trash2, CheckCircle2, AlertCircle, ShieldAlert, Clock, User, Sparkles } from 'lucide-react';
 import { useLibrary } from '../../context/LibraryContext';
 import { Staff } from '../../types';
-import { DeleteAccountModal } from '../auth/DeleteAccountModal';
 
 export const StaffView: React.FC = () => {
-  const { staff, currentLibrarian, setIsRegisteringSecond, refreshAuthStatus, addAuditLog } = useLibrary();
+  const { staff, addAuditLog } = useLibrary();
 
   const count = staff.length;
   const isFull = count >= 2;
 
-  // Deletion Modal state
-  const [targetToDelete, setTargetToDelete] = useState<Staff | null>(null);
 
   return (
     <div className="space-y-6">
@@ -33,16 +30,11 @@ export const StaffView: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setIsRegisteringSecond(true)}
-          disabled={isFull}
-          className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-extrabold text-xs shadow-md transition-all shrink-0 ${
-            isFull
-              ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
-              : 'bg-[#0B4F8C] hover:bg-[#083c6c] text-white'
-          }`}
+          disabled
+          className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-extrabold text-xs shadow-md transition-all shrink-0 bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed`}
         >
           <Plus className="w-4 h-4" />
-          <span>{isFull ? 'Max Accounts Reached (2/2)' : 'Register 2nd Librarian'}</span>
+          <span>Registration Disabled</span>
         </button>
       </div>
 
@@ -68,11 +60,8 @@ export const StaffView: React.FC = () => {
               </p>
             </div>
           </div>
-          <button
-            onClick={() => setIsRegisteringSecond(true)}
-            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs shadow-sm"
-          >
-            Register Now
+          <button disabled className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-extrabold text-xs shadow-sm">
+            Registration Disabled
           </button>
         </div>
       )}
@@ -106,7 +95,7 @@ export const StaffView: React.FC = () => {
                 </tr>
               ) : (
                 staff.map((member) => {
-                  const isCurrent = currentLibrarian?.id === member.id;
+                      const isCurrent = false;
                   return (
                     <tr key={member.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-4 px-6 font-bold text-slate-900">
@@ -147,17 +136,7 @@ export const StaffView: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-4 px-6 text-right">
-                        {isCurrent ? (
-                          <span className="text-[10px] text-slate-400 font-semibold italic">Cannot delete self</span>
-                        ) : (
-                          <button
-                            onClick={() => setTargetToDelete(member)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-extrabold text-xs border border-red-200 transition-all"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete Account</span>
-                          </button>
-                        )}
+                        <span className="text-[10px] text-slate-400">Managed Externally</span>
                       </td>
                     </tr>
                   );
@@ -180,12 +159,7 @@ export const StaffView: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-4 px-6 text-right">
-                    <button
-                      onClick={() => setIsRegisteringSecond(true)}
-                      className="px-3 py-1 rounded-xl bg-[#0B4F8C] text-white font-extrabold text-xs"
-                    >
-                      Register Slot 2
-                    </button>
+                    <button disabled className="px-3 py-1 rounded-xl bg-slate-100 text-slate-400 font-extrabold text-xs">Registration Disabled</button>
                   </td>
                 </tr>
               )}
@@ -194,20 +168,7 @@ export const StaffView: React.FC = () => {
         </div>
       </div>
 
-      {/* Delete Account Modal */}
-      {currentLibrarian && targetToDelete && (
-        <DeleteAccountModal
-          currentLibrarian={currentLibrarian}
-          targetLibrarian={targetToDelete}
-          isOpen={Boolean(targetToDelete)}
-          onClose={() => setTargetToDelete(null)}
-          onDeleted={async () => {
-            setTargetToDelete(null);
-            await refreshAuthStatus();
-          }}
-          addAuditLog={addAuditLog}
-        />
-      )}
+      {/* Legacy account management UI removed. */}
     </div>
   );
 };

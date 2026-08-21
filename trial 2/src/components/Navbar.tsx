@@ -17,15 +17,13 @@ import {
   Moon,
 } from 'lucide-react';
 import { useLibrary } from '../context/LibraryContext';
-import { LibrarianProfileModal } from './auth/LibrarianProfileModal';
 import { PWAInstallNavbarButton } from './pwa/PWAInstallManager';
 import { LiveClock } from './common/LiveClock';
 
 export const Navbar: React.FC = () => {
   const {
     currentUser,
-    currentLibrarian,
-    logoutLibrarian,
+    addAuditLog,
     isFirebaseConnected,
     isOnline,
     offlineCatalogCount,
@@ -38,7 +36,6 @@ export const Navbar: React.FC = () => {
     notifications,
     markNotificationRead,
     setActiveView,
-    refreshAuthStatus,
   } = useLibrary();
 
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -289,7 +286,7 @@ export const Navbar: React.FC = () => {
                     <button
                       onClick={() => {
                         setUserDropdownOpen(false);
-                        logoutLibrarian();
+                        addAuditLog('LOGOUT_CLICK', 'Logout clicked in UI; legacy auth removed.');
                       }}
                       className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-600 hover:bg-red-50 rounded-xl transition-colors font-bold"
                     >
@@ -304,17 +301,6 @@ export const Navbar: React.FC = () => {
         </div>
       </header>
 
-      {/* Profile Modal */}
-      {currentLibrarian && (
-        <LibrarianProfileModal
-          currentLibrarian={currentLibrarian}
-          isOpen={profileModalOpen}
-          onClose={() => setProfileModalOpen(false)}
-          onProfileUpdated={() => {
-            refreshAuthStatus();
-          }}
-        />
-      )}
     </>
   );
 };

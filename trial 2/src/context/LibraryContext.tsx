@@ -11,7 +11,6 @@ import {
 } from 'firebase/firestore';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { db, auth, testConnection, handleFirestoreError, OperationType, signInWithGoogle, logoutFirebase } from '../lib/firebase';
-import { getLibrariansFromDb } from '../lib/librarianAuth';
 import {
   cacheCatalogToIndexedDB,
   getCachedBooksFromIndexedDB,
@@ -67,13 +66,7 @@ import {
 
 interface LibraryContextType {
   currentUser: User;
-  currentLibrarian: Staff | null;
-  authStatus: 'loading' | 'unregistered' | 'unauthenticated' | 'authenticated';
-  loginLibrarian: (librarian: Staff, rememberMe: boolean) => void;
-  logoutLibrarian: () => void;
-  refreshAuthStatus: () => Promise<void>;
-  isRegisteringSecond: boolean;
-  setIsRegisteringSecond: (val: boolean) => void;
+  // Legacy librarian account state removed. currentUser represents the active operator.
   firebaseUser: FirebaseUser | null;
   signInWithGoogle: () => Promise<FirebaseUser>;
   logoutFirebase: () => Promise<void>;
@@ -378,12 +371,7 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // Test Firestore Connection & Listen to Auth changes
   useEffect(() => {
-    const HAS_PURGED_KEY = 'rysa_demo_data_purged_v2';
-    if (!localStorage.getItem(HAS_PURGED_KEY)) {
-      localStorage.setItem(HAS_PURGED_KEY, 'true');
-      resetToDefaults();
-    }
-
+    // Only perform a lightweight Firestore connectivity test on startup.
     testConnection().then(() => setIsFirebaseConnected(true)).catch(() => {});
 
     const unsubAuth = onAuthStateChanged(auth, (usr) => {
@@ -408,19 +396,9 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
           colRef,
           async (snapshot) => {
             if (snapshot.empty) {
-              if (initialData.length > 0) {
-                try {
-                  const batch = writeBatch(db);
-                  initialData.forEach((item) => {
-                    batch.set(doc(db, collectionPath, item.id), item);
-                  });
-                  await batch.commit();
-                } catch (seedErr) {
-                  console.warn(`Failed to seed collection ${collectionPath}:`, seedErr);
-                }
-              } else {
-                onUpdate([]);
-              }
+              // Do not auto-seed production data. Treat empty snapshot as empty
+              // but do not write or delete anything in Firestore.
+              onUpdate([]);
             } else {
               const items = snapshot.docs.map((d) => d.data() as T);
               onUpdate(items);
@@ -469,24 +447,20 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
       setBackups(sorted);
     });
 
-    // Settings single document
+    // Settings single document - do not auto-create or seed settings in Firestore.
     try {
       const settingsRef = doc(db, 'settings', 'config');
       const unsubSettings = onSnapshot(
         settingsRef,
-        async (snapshot) => {
-          if (!snapshot.exists()) {
-            try {
-              await setDoc(settingsRef, initialSettings);
-            } catch (err) {
-              console.warn('Failed to seed settings doc:', err);
-            }
-          } else {
+        (snapshot) => {
+          if (snapshot.exists()) {
             const data = snapshot.data() as LibrarySettings;
             if (data.libraryName) {
               data.libraryName = 'RYSA COMMUNITY LIBRARY SYSTEM';
             }
             setStore(prev => ({ ...prev, settings: data }));
+          } else {
+            // Settings missing in Firestore; keep local settings intact and do not write.
           }
         },
         (error) => {
@@ -503,138 +477,21 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
   }, []);
 
-  // Librarian Auth State
-  const [currentLibrarian, setCurrentLibrarian] = useState<Staff | null>(null);
-  const [authStatus, setAuthStatus] = useState<'loading' | 'unregistered' | 'unauthenticated' | 'authenticated'>('loading');
-  const [isRegisteringSecond, setIsRegisteringSecond] = useState(false);
-
-  // Sync current User object with currentLibrarian
-  const currentUser: User = currentLibrarian
-    ? {
-        id: currentLibrarian.id,
-        name: currentLibrarian.fullName,
-        email: currentLibrarian.email,
-        role: 'Librarian',
-        gender: currentLibrarian.gender,
-        department: currentLibrarian.department || 'Circulation & Reference',
-        phone: currentLibrarian.phone,
-        avatarUrl: currentLibrarian.avatarUrl,
-        memberSince: currentLibrarian.createdAt ? currentLibrarian.createdAt.split('T')[0] : '2024-01-01',
-        status: currentLibrarian.status === 'Active' ? 'Active' : 'Inactive',
-        lastLogin: currentLibrarian.lastLogin,
-      }
-    : {
-        id: 'stf-guest',
-        name: 'Librarian Guest',
-        email: 'guest@rysa.edu',
-        role: 'Librarian',
-        memberSince: '2024-01-01',
-        status: 'Active',
-      };
-
-  const refreshAuthStatus = async () => {
-    try {
-      const librarians = await getLibrariansFromDb();
-
-      if (Array.isArray(librarians)) {
-        setStore((prev: any) => ({ ...prev, staff: librarians }));
-      }
-
-      if (!librarians || librarians.length === 0) {
-        setAuthStatus('unregistered');
-        setCurrentLibrarian(null);
-      } else {
-        const stored = sessionStorage.getItem('rlms_session_v1') || localStorage.getItem('rlms_session_v1');
-        if (stored) {
-          try {
-            const parsed = JSON.parse(stored) as Staff;
-            const match = librarians.find((l) => l.id === parsed.id || l.email.toLowerCase() === parsed.email.toLowerCase());
-            if (match) {
-              const { passwordHash: _, ...sanitized } = match;
-              setCurrentLibrarian(sanitized);
-              setAuthStatus('authenticated');
-            } else {
-              setAuthStatus('unauthenticated');
-              setCurrentLibrarian(null);
-            }
-          } catch (e) {
-            setAuthStatus('unauthenticated');
-            setCurrentLibrarian(null);
-          }
-        } else {
-          setAuthStatus('unauthenticated');
-          setCurrentLibrarian(null);
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to load librarian status from Firestore, checking store:', err);
-      if (store.staff.length === 0) {
-        setAuthStatus('unregistered');
-      } else if (!currentLibrarian) {
-        setAuthStatus('unauthenticated');
-      }
-    }
+  // Legacy librarian account model removed. Use a neutral system operator identity.
+  const currentUser: User = {
+    id: 'stf-guest',
+    name: 'System Operator',
+    email: 'system@rysa.edu',
+    role: 'Librarian',
+    memberSince: '2024-01-01',
+    status: 'Active',
   };
 
-  useEffect(() => {
-    refreshAuthStatus();
-  }, []);
+  // Legacy librarian account checks removed. Authentication is now handled
+  // through Firebase (client-side) if configured. The library UI no longer
+  // forces creation of librarian accounts on first launch.
 
-  const loginLibrarian = (librarian: Staff, rememberMe: boolean) => {
-    setCurrentLibrarian(librarian);
-    setAuthStatus('authenticated');
-    setIsRegisteringSecond(false);
-
-    const sessionStr = JSON.stringify(librarian);
-    if (rememberMe) {
-      localStorage.setItem('rlms_session_v1', sessionStr);
-      sessionStorage.removeItem('rlms_session_v1');
-    } else {
-      sessionStorage.setItem('rlms_session_v1', sessionStr);
-      localStorage.removeItem('rlms_session_v1');
-    }
-
-    addAuditLog(
-      'LIBRARIAN_LOGIN',
-      `Librarian '${librarian.fullName}' (${librarian.email}, Staff No: ${librarian.staffNo}) authenticated successfully into RLMS.`,
-      { id: librarian.id, name: librarian.fullName, role: 'Librarian' }
-    );
-  };
-
-  const logoutLibrarian = () => {
-    if (currentLibrarian) {
-      addAuditLog('LIBRARIAN_LOGOUT', `Librarian '${currentLibrarian.fullName}' (${currentLibrarian.email}) logged out.`);
-    }
-    setCurrentLibrarian(null);
-    setAuthStatus('unauthenticated');
-    sessionStorage.removeItem('rlms_session_v1');
-    localStorage.removeItem('rlms_session_v1');
-  };
-
-  // 30 Minutes Inactivity Auto-logout
-  useEffect(() => {
-    if (authStatus !== 'authenticated') return;
-
-    let timeoutId: any;
-    const INACTIVITY_LIMIT = 30 * 60 * 1000; // 30 minutes
-
-    const resetTimer = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        logoutLibrarian();
-        alert('Your session expired due to 30 minutes of inactivity. Please log in again.');
-      }, INACTIVITY_LIMIT);
-    };
-
-    const events = ['mousemove', 'keydown', 'click', 'touchstart'];
-    events.forEach((evt) => window.addEventListener(evt, resetTimer));
-    resetTimer();
-
-    return () => {
-      clearTimeout(timeoutId);
-      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
-    };
-  }, [authStatus]);
+  // No client-side librarian login/logout state is maintained anymore.
 
   const [activeView, setActiveView] = useState<string>('dashboard');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -664,9 +521,9 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
   };
 
   const addAuditLog = (action: string, details: string, actor?: { id?: string; name?: string; role?: UserRole }) => {
-    const userId = actor?.id || currentLibrarian?.id || currentUser.id || 'stf-guest';
-    const userName = actor?.name || currentLibrarian?.fullName || currentUser.name || 'System Operator';
-    const userRole = actor?.role || currentLibrarian?.role || currentUser.role || 'Librarian';
+    const userId = actor?.id || currentUser.id || 'stf-guest';
+    const userName = actor?.name || currentUser.name || 'System Operator';
+    const userRole = actor?.role || currentUser.role || 'Librarian';
 
     const now = new Date();
     const datePart = getCurrentNairobiDateString(now);
@@ -1558,8 +1415,15 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
   };
 
   const resetToDefaults = async () => {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.clear();
+    // Non-destructive local reset: clear persisted local store and reset UI state
+    // to initial mock values. This does NOT perform any destructive operations
+    // against Firestore. Production data in Firestore remains authoritative
+    // and unchanged by this action.
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {
+      console.warn('Failed to remove local storage key during reset:', e);
+    }
     setStore({
       settings: initialSettings,
       books: initialBooks,
@@ -1574,49 +1438,6 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
       notifications: initialNotifications,
       attendanceLogs: initialAttendanceLogs,
     });
-
-    try {
-      const collectionsToClear = [
-        'books',
-        'categories',
-        'students',
-        'borrowings',
-        'reservations',
-        'fines',
-        'shelves',
-        'auditLogs',
-        'notifications',
-        'attendanceLogs',
-      ];
-      for (const colName of collectionsToClear) {
-        try {
-          const snap = await getDocs(collection(db, colName));
-          if (!snap.empty) {
-            const batch = writeBatch(db);
-            snap.docs.forEach((d) => batch.delete(d.ref));
-            await batch.commit();
-          }
-        } catch (err) {
-          console.warn(`Could not clear collection ${colName}:`, err);
-        }
-      }
-
-      try {
-        const staffSnap = await getDocs(collection(db, 'staff'));
-        if (!staffSnap.empty) {
-          const batch = writeBatch(db);
-          staffSnap.docs.forEach((d) => batch.delete(d.ref));
-          initialStaff.forEach((s) => batch.set(doc(db, 'staff', s.id), s));
-          await batch.commit();
-        }
-      } catch (err) {
-        console.warn('Could not clear staff collection:', err);
-      }
-
-      await setDoc(doc(db, 'settings', 'config'), initialSettings);
-    } catch (e) {
-      console.error('Error wiping Firestore data:', e);
-    }
   };
 
   // Backup & Recovery Logic
@@ -1687,7 +1508,7 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
       sizeFormatted,
       totalRecords,
       recordCounts,
-      createdBy: currentUser.name || currentLibrarian?.fullName || 'System Auto-Backup',
+      createdBy: currentUser.name || 'System Auto-Backup',
       data: snapshotData,
     };
 
@@ -1937,13 +1758,6 @@ export const LibraryProvider: React.FC<{ children: ReactNode }> = ({ children })
     <LibraryContext.Provider
       value={{
         currentUser,
-        currentLibrarian,
-        authStatus,
-        loginLibrarian,
-        logoutLibrarian,
-        refreshAuthStatus,
-        isRegisteringSecond,
-        setIsRegisteringSecond,
         firebaseUser,
         signInWithGoogle,
         logoutFirebase,

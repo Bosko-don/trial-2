@@ -4,7 +4,7 @@ import { useLibrary } from '../../context/LibraryContext';
 import { usePWAInstall } from '../pwa/PWAInstallManager';
 
 export const SettingsView: React.FC = () => {
-  const { settings, updateSettings, resetToDefaults, books, students, borrowings, fines, categories, shelves, setActiveView, theme, setTheme, toggleTheme } = useLibrary();
+  const { settings, updateSettings, resetToDefaults, exportDatabaseJSON, importDatabaseJSON, books, students, borrowings, fines, categories, shelves, setActiveView, theme, setTheme, toggleTheme } = useLibrary();
 
   const [formData, setFormData] = useState({ ...settings });
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -37,7 +37,7 @@ export const SettingsView: React.FC = () => {
     downloadAnchor.remove();
   };
 
-  // Import JSON Database
+  // Import JSON Database (safely via LibraryContext import handler)
   const handleImportDatabase = (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileReader = new FileReader();
     if (event.target.files && event.target.files[0]) {
@@ -45,11 +45,15 @@ export const SettingsView: React.FC = () => {
       fileReader.onload = (e) => {
         try {
           const parsed = JSON.parse(e.target?.result as string);
-          if (parsed.books && parsed.students) {
-            localStorage.setItem('rlms_books', JSON.stringify(parsed.books));
-            localStorage.setItem('rlms_students', JSON.stringify(parsed.students));
-            if (parsed.settings) localStorage.setItem('rlms_settings', JSON.stringify(parsed.settings));
-            window.location.reload();
+          // Ensure the JSON looks like a full database snapshot
+          if (parsed && (parsed.books || parsed.students || parsed.settings)) {
+            const success = importDatabaseJSON(JSON.stringify(parsed));
+            if (success) {
+              alert('Database imported into application state. Please review data in the UI.');
+              window.location.reload();
+            } else {
+              alert('Failed to import database JSON into application state.');
+            }
           } else {
             alert('Invalid backup file format.');
           }
